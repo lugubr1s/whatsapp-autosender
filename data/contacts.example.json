@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "lookupVersion": 2,
+  "updatedAt": "2026-12-21T00:00:00.000Z",
+  "phase": "idle",
+  "runMode": null,
+  "currentId": null,
+  "contacts": [
+    {
+      "id": "demo-001",
+      "organization": "Гостевой дом «У моря»",
+      "phone": "+7 900 000-00-01",
+      "message": "Здравствуйте! Это демонстрационное сообщение для проверки приложения.\n\nЗамените контакт и текст на свои перед реальной работой.",
+      "aliases": [],
+      "status": "pending",
+      "lastAttemptAt": null,
+      "scheduledAt": null,
+      "error": null
+    },
+    {
+      "id": "demo-002",
+      "organization": "Отель «Северная звезда»",
+      "phone": "+7 900 000-00-02",
+      "message": "Добрый день! Это второй демонстрационный контакт.\n\nОн показывает многострочный текст и безопасно останавливается без отправки.",
+      "aliases": [],
+      "status": "pending",
+      "lastAttemptAt": null,
+      "scheduledAt": null,
+      "error": null
+    }
+  ]
+}

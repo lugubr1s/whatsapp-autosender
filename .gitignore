@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.chrome-profile/
+.chrome-test-profile/
+
+# Рабочие очереди содержат реальные контакты и тексты сообщений.
+# В репозиторий попадает только обезличенный пример.
+data/*
+!data/contacts.example.json
+
+# Приватные готовые страницы прежнего генератора с реальными телефонами.
+hotels_*_leads.html
+
+test-results/
+*.log

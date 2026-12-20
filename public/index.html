@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0c110e" />
+    <meta
+      name="description"
+      content="Локальная очередь сообщений для WhatsApp Web: подготовка вручную или автоматическое планирование отправки по списку."
+    />
+    <title>WhatsApp-помощник — подготовка сообщений</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/js/app.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Перейти к текущему контакту</a>
+
+    <div class="page">
+      <header class="topbar">
+        <div class="brand" aria-label="WhatsApp-помощник — ручная и автоматическая отправка">
+          <span class="brand-mark" aria-hidden="true">W</span>
+          <h1 class="brand-name">WhatsApp-помощник</h1>
+          <span class="mode-tag">ручная + авто</span>
+        </div>
+
+        <div class="topbar-meta">
+          <span class="topbar-note">локальный сервер · Chrome CDP · планирование WhatsApp</span>
+          <div class="bridge" id="bridge" data-status="unknown" role="status" aria-live="polite">
+            <span class="bridge-dot" aria-hidden="true"></span>
+            <span id="bridgeLabel">Проверяем Chrome…</span>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="page-title">
+          <div class="intro-copy">
+            <p class="eyebrow"><span aria-hidden="true"></span>Локальная очередь</p>
+            <h2 class="hero-title" id="page-title">Подготовка <span>сообщений</span></h2>
+            <p class="lede">
+              Вручную с подтверждением или автоматически по списку — через штатное планирование WhatsApp.
+            </p>
+          </div>
+
+          <div class="progress-summary" id="progressSummary">
+            <div class="progress-heading">
+              <span class="eyebrow">Обработано</span>
+              <p class="progress-count" aria-hidden="true">
+                <strong id="processedCount">0</strong><span>/</span><span id="totalCount">0</span>
+              </p>
+            </div>
+            <div
+              class="progress-track"
+              id="progressTrack"
+              role="progressbar"
+              aria-label="Прогресс обработки очереди"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              aria-valuetext="Обработано 0 из 0"
+            >
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="scheduledMeta">Запланировано: 0</span>
+              <span id="notFoundMeta">Не найдено: 0</span>
+              <span id="confirmedMeta">Подтверждено: 0</span>
+              <span id="skippedMeta">Пропущено: 0</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="app-alert" id="offlineAlert" role="alert" hidden>
+          <span class="app-alert-mark" aria-hidden="true">!</span>
+          <p>Связь с локальным сервером потеряна. Переподключаемся — кнопки временно недоступны.</p>
+        </div>
+
+        <section class="workbench" id="workspace" aria-label="Рабочая область">
+          <article class="contact-panel" aria-labelledby="currentOrg">
+            <header class="panel-top">
+              <p class="section-label" id="contactPosition">Текущий контакт</p>
+              <p class="last-attempt" id="lastAttempt">Попыток ещё не было</p>
+            </header>
+
+            <div class="contact-heading">
+              <h2 id="currentOrg">Загружаем очередь…</h2>
+              <p class="phone" id="currentPhone" hidden></p>
+            </div>
+
+            <div class="status-line" id="statusLine">
+              <span class="status-pill" id="currentStatus" data-status="pending">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="currentStatusLabel">Ожидает обработки</span>
+              </span>
+            </div>
+
+            <div class="stage" id="stageRow" data-mode="loading" role="status" aria-live="polite">
+              <span class="spinner" id="stageSpinner" aria-hidden="true"></span>
+              <p id="currentHint">Подключаемся к локальному серверу…</p>
+            </div>
+
+            <div class="error-box" id="errorBox" role="alert" hidden>
+              <p class="error-title">Контакт остановлен</p>
+              <p class="error-text" id="errorMessage"></p>
+            </div>
+
+            <p class="action-error" id="actionError" role="alert" hidden></p>
+
+            <div class="action-zone">
+              <button class="btn btn-auto" id="autoBtn" type="button" disabled>
+                <span class="auto-title" id="autoBtnTitle">Автоотправка на 09:00</span>
+                <span class="auto-sub" id="autoBtnSub">Автоматически запланировать оставшиеся сообщения в WhatsApp</span>
+              </button>
+              <div class="actions" id="actions">
+                <button class="btn btn-outline" id="startBtn" type="button" disabled>Начать</button>
+                <button class="btn btn-outline" id="confirmBtn" type="button" disabled>
+                  Подтвердить и перейти дальше
+                </button>
+                <button class="btn btn-quiet" id="skipBtn" type="button" disabled>Пропустить</button>
+                <button class="btn btn-quiet" id="stopBtn" type="button" disabled>Остановить</button>
+              </div>
+              <p class="action-note" id="actionNote">
+                Ручной режим — по кнопке «Начать». Авторежим — по кнопке «Автоотправка на 09:00».
+              </p>
+            </div>
+          </article>
+
+          <article class="message-panel" aria-labelledby="messageHeading">
+            <header class="message-head">
+              <div>
+                <p class="section-label section-label-light">Текст сообщения</p>
+                <h2 id="messageHeading">Черновик для отправки</h2>
+              </div>
+              <span class="draft-badge" id="draftBadge" data-state="pending">Ожидает вставки</span>
+            </header>
+
+            <div class="message-stage">
+              <div class="message-bubble" id="messageBubble" data-state="pending">
+                <p class="message-text" id="messageText">Здесь появится текст выбранного контакта.</p>
+              </div>
+              <p class="message-caption" id="messageCaption" aria-live="polite">
+                Текст будет вставлен в поле ввода WhatsApp Web.
+              </p>
+            </div>
+
+            <footer class="manual-rule">
+              <p class="manual-rule-label">Отправка</p>
+              <p class="manual-rule-text">
+                <strong>Вручную или по расписанию WhatsApp.</strong>
+                Обычный режим не отправляет. Авторежим создаёт запланированные сообщения — дальше их отправляет сам WhatsApp.
+              </p>
+            </footer>
+          </article>
+        </section>
+
+        <section class="queue" aria-labelledby="queueHeading">
+          <header class="queue-head">
+            <div>
+              <p class="eyebrow"><span aria-hidden="true"></span>Ход обработки</p>
+              <h2 id="queueHeading">Очередь</h2>
+            </div>
+            <p class="queue-note">Завершённые, запланированные, пропущенные и не найденные в WhatsApp контакты повторно не открываются.</p>
+          </header>
+
+          <div class="queue-scroll">
+            <table class="queue-table">
+              <caption class="sr-only">
+                Контакты, их статусы и время последней попытки
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-index">№</th>
+                  <th scope="col">Контакт</th>
+                  <th scope="col">Статус</th>
+                  <th scope="col">Последняя попытка</th>
+                </tr>
+              </thead>
+              <tbody id="queueBody">
+                <tr class="queue-loading">
+                  <td colspan="4">Загружаем список контактов…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <footer class="page-footer">
+        <p>Локальный сервер · Node.js + Playwright · прогресс сохраняется после каждого шага</p>
+        <p>Без API · авторежим использует штатное планирование WhatsApp · cookies и пароли не сохраняются в файлах проекта</p>
+      </footer>
+    </div>
+  </body>
+</html>
