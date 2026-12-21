@@ -6,6 +6,7 @@ import { ContactStore, PHASE, STATUS, STATUS_LABELS, isFinalStatus } from './sto
 import { QueueController } from './queue-controller.js';
 import { ChromeSession } from './whatsapp/chrome-session.js';
 import { WhatsAppWorker } from './whatsapp/worker.js';
+import { PipelineRunner } from './pipeline.js';
 
 const STAGE_LABELS = Object.freeze({
   connecting: 'Подключаемся к Chrome…',
@@ -169,9 +170,13 @@ async function readJsonBody(req) {
   }
 }
 
-export function createApplication(config, { logger = console, autoConnect = true } = {}) {
+export function createApplication(
+  config,
+  { logger = console, autoConnect = true, pipelineEnv = process.env } = {},
+) {
   const store = new ContactStore(config.dataFile);
   let controller = null;
+  let pipeline = null;
   const sseClients = new Set();
   let heartbeat = null;
   let actualPort = null;
@@ -191,9 +196,14 @@ export function createApplication(config, { logger = console, autoConnect = true
   });
   controller = new QueueController({ store, worker, logger });
 
-  const broadcast = (snapshot) => {
+  const publicState = () => ({
+    ...serializeState(controller.getSnapshot()),
+    pipeline: pipeline.getStatus(),
+  });
+
+  const broadcast = () => {
     if (sseClients.size === 0) return;
-    const payload = `event: state\ndata: ${JSON.stringify(serializeState(snapshot))}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify(publicState())}\n\n`;
     for (const client of sseClients) {
       try {
         client.write(payload);
@@ -202,7 +212,14 @@ export function createApplication(config, { logger = console, autoConnect = true
       }
     }
   };
-  controller.subscribe(broadcast);
+  pipeline = new PipelineRunner({
+    config,
+    controller,
+    logger,
+    env: pipelineEnv,
+    onUpdate: () => broadcast(),
+  });
+  controller.subscribe(() => broadcast());
 
   function serveStatic(req, res, pathname) {
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -257,7 +274,7 @@ export function createApplication(config, { logger = console, autoConnect = true
       'X-Accel-Buffering': 'no',
     });
     res.write('retry: 1500\n\n');
-    res.write(`event: state\ndata: ${JSON.stringify(serializeState(controller.getSnapshot()))}\n\n`);
+    res.write(`event: state\ndata: ${JSON.stringify(publicState())}\n\n`);
     sseClients.add(res);
     req.on('close', () => {
       sseClients.delete(res);
@@ -282,7 +299,7 @@ export function createApplication(config, { logger = console, autoConnect = true
         return;
       }
       if (pathname === '/api/state' && req.method === 'GET') {
-        sendJson(res, 200, { ok: true, state: serializeState(controller.getSnapshot()) });
+        sendJson(res, 200, { ok: true, state: publicState() });
         return;
       }
       if (pathname === '/api/health' && req.method === 'GET') {
@@ -296,6 +313,26 @@ export function createApplication(config, { logger = console, autoConnect = true
           });
         }
         const body = await readJsonBody(req);
+        if (pathname === '/api/pipeline/start') {
+          const status = pipeline.start(body);
+          sendJson(res, 202, { ok: true, pipeline: status, state: publicState() });
+          return;
+        }
+        if (pathname === '/api/pipeline/cancel') {
+          await pipeline.cancel();
+          sendJson(res, 200, { ok: true, state: publicState() });
+          return;
+        }
+        if (
+          pipeline.isRunning() &&
+          ['/api/start', '/api/auto', '/api/confirm', '/api/skip'].includes(pathname)
+        ) {
+          throw new AppError(
+            'PIPELINE_BUSY',
+            'Идёт сбор и подготовка новой очереди. Дождитесь завершения конвейера или отмените его.',
+            { status: 409 },
+          );
+        }
         let snapshot;
         if (pathname === '/api/start') {
           snapshot = await controller.start();
@@ -311,7 +348,7 @@ export function createApplication(config, { logger = console, autoConnect = true
           sendJson(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Метод API не найден.' } });
           return;
         }
-        sendJson(res, 200, { ok: true, state: serializeState(snapshot) });
+        sendJson(res, 200, { ok: true, state: publicState() });
         return;
       }
       if (pathname.startsWith('/api/')) {
@@ -368,6 +405,10 @@ export function createApplication(config, { logger = console, autoConnect = true
   }
 
   async function close() {
+    if (pipeline?.isRunning()) {
+      await pipeline.cancel();
+      await pipeline.wait();
+    }
     if (heartbeat) clearInterval(heartbeat);
     for (const client of sseClients) {
       try {
@@ -391,6 +432,7 @@ export function createApplication(config, { logger = console, autoConnect = true
     controller,
     session,
     worker,
+    pipeline,
     store,
     get url() {
       return actualPort ? `http://${config.host}:${actualPort}/` : null;

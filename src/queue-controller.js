@@ -48,6 +48,28 @@ export class QueueController {
     }
   }
 
+  /**
+   * Перечитывает активный файл очереди без остановки Chrome и без запуска
+   * обработки. Используется конвейером парсера после атомарной замены файла.
+   */
+  reloadQueue() {
+    if (this.attempt) {
+      throw new AppError(
+        'ALREADY_WORKING',
+        'Нельзя заменить очередь во время обработки контакта. Остановите текущую обработку и повторите.',
+        { status: 409 },
+      );
+    }
+    const nextState = this.store.load(this.#nowIso());
+    this.state = nextState;
+    this.pendingAutoNext = null;
+    this.pendingManualNext = null;
+    this.stage = null;
+    this.logger?.info?.(`[queue] Загружена новая очередь: ${this.store.filePath}`);
+    this.notify();
+    return this.getSnapshot();
+  }
+
   effectivePhase() {
     if (this.attempt?.cancelled && this.state.phase === PHASE.PAUSED) return 'stopping';
     return this.state.phase;

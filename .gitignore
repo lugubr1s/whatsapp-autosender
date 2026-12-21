@@ -13,5 +13,15 @@ data/*
 # Приватные готовые страницы прежнего генератора с реальными телефонами.
 hotels_*_leads.html
 
+# Приватные результаты запусков парсера и сгенерированные страницы.
+parser/*.json
+parser/*.html
+!parser/whatsapp_leads_template.html
+parser/*.txt
+parser/.git/
+parser/tests/__pycache__/
+__pycache__/
+*.pyc
+
 test-results/
 *.log

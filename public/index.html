@@ -12,6 +12,7 @@
     <title>WhatsApp-помощник — подготовка сообщений</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/pipeline.css" />
     <script src="/js/app.js" type="module"></script>
   </head>
   <body>
@@ -70,6 +71,63 @@
               <span id="skippedMeta">Пропущено: 0</span>
             </div>
           </div>
+        </section>
+
+        <section class="pipeline-panel" aria-labelledby="pipelineHeading">
+          <div class="pipeline-head">
+            <div>
+              <p class="eyebrow"><span aria-hidden="true"></span>Конвейер</p>
+              <h2 id="pipelineHeading">Яндекс Карты <i>→</i> сообщения <i>→</i> автоотправка</h2>
+            </div>
+            <span class="pipeline-badge" id="pipelineBadge" data-status="idle">Готов</span>
+          </div>
+          <p class="pipeline-desc">
+            Сначала <code>yandex_hotels.py</code> найдёт отели без сайта в радиусе, затем
+            <code>whatsapp_assistant.py</code> подставит тексты из <code>messages.toml</code>, а текущий авторежим
+            запланирует сообщения в WhatsApp. Прежняя очередь сохраняется в резервной копии.
+          </p>
+          <form class="pipeline-form" id="pipelineForm" novalidate>
+            <div class="pipeline-fields">
+              <div class="coordinate-fields">
+                <div class="pipe-field">
+                  <label for="pipelineLat">Широта</label>
+                  <input id="pipelineLat" name="lat" type="number" step="any" min="-90" max="90" placeholder="61.04" required inputmode="decimal" autocomplete="off" />
+                </div>
+                <div class="pipe-field">
+                  <label for="pipelineLon">Долгота</label>
+                  <input id="pipelineLon" name="lon" type="number" step="any" min="-180" max="180" placeholder="29.82" required inputmode="decimal" autocomplete="off" />
+                </div>
+                <button
+                  class="btn btn-pipeline-paste"
+                  id="pipelinePasteBtn"
+                  type="button"
+                  title="Вставить широту и долготу из буфера, например: 61.713501, 30.670850"
+                  aria-describedby="pipelinePasteNote"
+                >Вставить координаты</button>
+              </div>
+              <div class="pipe-field">
+                <label for="pipelineRadius">Радиус, м</label>
+                <input id="pipelineRadius" name="radius" type="number" step="1" min="1" max="200000" value="3000" required inputmode="numeric" autocomplete="off" />
+              </div>
+              <div class="pipe-field">
+                <label for="pipelineQuery">Запрос</label>
+                <input id="pipelineQuery" name="query" type="text" value="отели" maxlength="120" required autocomplete="off" />
+              </div>
+            </div>
+            <div class="pipeline-actions">
+              <button class="btn btn-pipeline" id="pipelineBtn" type="submit">Запустить парсер и автоотправку</button>
+              <button class="btn btn-pipeline-cancel" id="pipelineCancelBtn" type="button" hidden>Отменить</button>
+            </div>
+          </form>
+          <p class="pipeline-paste-note" id="pipelinePasteNote" role="status" aria-live="polite" hidden></p>
+          <div class="pipeline-status" id="pipelineStatus" data-status="idle" role="status" aria-live="polite">
+            <span class="pipeline-dot" aria-hidden="true"></span>
+            <p id="pipelineMessage">Проверяем настройки конвейера…</p>
+          </div>
+          <details class="pipeline-logs-wrap" id="pipelineLogsWrap" hidden>
+            <summary>Журнал конвейера</summary>
+            <pre id="pipelineLogs"></pre>
+          </details>
         </section>
 
         <div class="app-alert" id="offlineAlert" role="alert" hidden>

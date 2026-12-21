@@ -56,6 +56,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     : path.join(ROOT_DIR, 'data', 'contacts.json');
 
   return {
+    rootDir: ROOT_DIR,
     port,
     host: '127.0.0.1',
     cdpUrl: cdpEndpoint(env.CDP_URL),
@@ -63,6 +64,20 @@ export function loadConfig(env = process.env, overrides = {}) {
     whatsappUrl: whatsappTarget(env.WHATSAPP_URL),
     defaultCountry: countryCode(env.DEFAULT_COUNTRY),
     publicDir: path.join(ROOT_DIR, 'public'),
+    pipeline: {
+      python: String(env.PYTHON_COMMAND || (process.platform === 'win32' ? 'python' : 'python3')).trim(),
+      parserScript: path.resolve(env.PARSER_SCRIPT || path.join(ROOT_DIR, 'parser', 'yandex_hotels.py')),
+      assistantScript: path.resolve(
+        env.ASSISTANT_SCRIPT || path.join(ROOT_DIR, 'parser', 'whatsapp_assistant.py'),
+      ),
+      messagesFile: path.resolve(env.MESSAGES_FILE || path.join(ROOT_DIR, 'messages.toml')),
+      runsDir: path.resolve(env.PIPELINE_RUNS_DIR || path.join(path.dirname(dataFile), 'runs')),
+      backupsDir: path.resolve(
+        env.PIPELINE_BACKUPS_DIR || path.join(path.dirname(dataFile), 'backups'),
+      ),
+      parserTimeoutMs: integer(env, 'PARSER_TIMEOUT_MS', 600000),
+      assistantTimeoutMs: integer(env, 'ASSISTANT_TIMEOUT_MS', 60000),
+    },
     timeouts: {
       cdpConnectMs: integer(env, 'CDP_CONNECT_TIMEOUT_MS', 5000),
       waReadyMs: integer(env, 'WA_READY_TIMEOUT_MS', 30000),

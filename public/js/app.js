@@ -1,3 +1,5 @@
+import { parseCoordinateText } from './coordinates.js';
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -38,6 +40,20 @@ const els = {
   messageText: $('messageText'),
   messageCaption: $('messageCaption'),
   queueBody: $('queueBody'),
+  pipelineForm: $('pipelineForm'),
+  pipelineLat: $('pipelineLat'),
+  pipelineLon: $('pipelineLon'),
+  pipelineRadius: $('pipelineRadius'),
+  pipelineQuery: $('pipelineQuery'),
+  pipelinePasteBtn: $('pipelinePasteBtn'),
+  pipelinePasteNote: $('pipelinePasteNote'),
+  pipelineBtn: $('pipelineBtn'),
+  pipelineCancelBtn: $('pipelineCancelBtn'),
+  pipelineBadge: $('pipelineBadge'),
+  pipelineStatus: $('pipelineStatus'),
+  pipelineMessage: $('pipelineMessage'),
+  pipelineLogsWrap: $('pipelineLogsWrap'),
+  pipelineLogs: $('pipelineLogs'),
 };
 
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
@@ -55,6 +71,7 @@ let online = false;
 let actionError = null;
 let lastQueueSignature = '';
 let lastBubbleSignature = '';
+let pipelineError = null;
 const inFlight = new Set();
 
 function formatDate(iso) {
@@ -454,6 +471,71 @@ function renderQueue(next) {
   els.queueBody.replaceChildren(fragment);
 }
 
+function showPasteNote(status, message) {
+  els.pipelinePasteNote.hidden = !message;
+  if (status) els.pipelinePasteNote.dataset.status = status;
+  else delete els.pipelinePasteNote.dataset.status;
+  setText(els.pipelinePasteNote, message || '');
+}
+
+function renderPipeline(pipeline) {
+  if (!pipeline) return;
+  const liveStatus = pipeline.status || 'idle';
+  if (['running', 'success', 'error', 'paused', 'cancelled'].includes(liveStatus)) {
+    pipelineError = null;
+  }
+  const status = pipelineError ? 'error' : liveStatus;
+  const running = Boolean(pipeline.running) || liveStatus === 'running';
+  const labels = {
+    idle: 'Готов',
+    running: 'Выполняется',
+    success: 'Готово',
+    error: 'Ошибка',
+    paused: 'Пауза',
+    cancelled: 'Отменено',
+  };
+  els.pipelineBadge.dataset.status = status;
+  setText(els.pipelineBadge, labels[status] || status);
+  els.pipelineStatus.dataset.status = status;
+
+  for (const input of [els.pipelineLat, els.pipelineLon, els.pipelineRadius, els.pipelineQuery]) {
+    input.disabled = running;
+  }
+  els.pipelineBtn.disabled =
+    running ||
+    !online ||
+    !pipeline.apiKeyConfigured ||
+    inFlight.has('pipeline') ||
+    inFlight.has('pipelinePaste');
+  els.pipelinePasteBtn.disabled = running || !online || inFlight.has('pipelinePaste');
+  els.pipelineCancelBtn.hidden = !running;
+  els.pipelineCancelBtn.disabled = !online || inFlight.has('pipelineCancel');
+
+  let message;
+  if (pipelineError) {
+    message = pipelineError;
+  } else if (liveStatus === 'idle') {
+    message = pipeline.apiKeyConfigured
+      ? 'Конвейер готов. Укажите координаты и радиус — парсер запустится первым, затем сообщения автоматически поступят в текущую очередь.'
+      : 'Ключ API Яндекс Карт не задан. Задайте $env:YANDEX_API_KEY="ваш_ключ" в терминале и перезапустите сервер — ключ не сохраняется в файлах проекта.';
+  } else if (running) {
+    message = `${pipeline.stageLabel || 'Выполняется…'} ${pipeline.message || ''}`.trim();
+  } else {
+    message = pipeline.message || pipeline.stageLabel || '';
+  }
+  setText(els.pipelineMessage, message);
+
+  const logs = Array.isArray(pipeline.logs) ? pipeline.logs : [];
+  els.pipelineLogsWrap.hidden = logs.length === 0;
+  if (logs.length > 0) {
+    setText(
+      els.pipelineLogs,
+      logs.map((entry) => `${entry.level === 'warn' || entry.level === 'error' ? '! ' : '· '}${entry.text}`).join('\n'),
+    );
+    els.pipelineLogs.scrollTop = els.pipelineLogs.scrollHeight;
+  }
+}
+
 function renderButtons(next) {
   const actions = next?.actions;
   if (!actions) {
@@ -461,17 +543,19 @@ function renderButtons(next) {
     return;
   }
   const available = online;
+  const pipelineRunning =
+    Boolean(next?.pipeline?.running) || inFlight.has('pipeline') || inFlight.has('pipelineCancel');
   const advancing =
     inFlight.has('start') ||
     inFlight.has('confirm') ||
     inFlight.has('skip') ||
     inFlight.has('auto');
 
-  els.autoBtn.disabled = !available || !actions.canAuto || advancing;
-  els.startBtn.disabled = !available || !actions.canStart || advancing;
-  els.confirmBtn.disabled = !available || !actions.canConfirm || advancing;
-  els.skipBtn.disabled = !available || !actions.canSkip || advancing;
-  els.stopBtn.disabled = !available || !actions.canStop || inFlight.has('stop');
+  els.autoBtn.disabled = !available || !actions.canAuto || advancing || pipelineRunning;
+  els.startBtn.disabled = !available || !actions.canStart || advancing || pipelineRunning;
+  els.confirmBtn.disabled = !available || !actions.canConfirm || advancing || pipelineRunning;
+  els.skipBtn.disabled = !available || !actions.canSkip || advancing || pipelineRunning;
+  els.stopBtn.disabled = !available || !actions.canStop || inFlight.has('stop') || pipelineRunning;
 
   els.startBtn.classList.toggle('btn-primary', Boolean(actions.canStart));
   els.startBtn.classList.toggle('btn-outline', !actions.canStart);
@@ -516,10 +600,12 @@ function render(next, previous) {
   setText(els.actionNote, actionNoteFor(next.phase, next.current, next.mode));
   showActionError();
   renderButtons(next);
+  renderPipeline(next.pipeline);
 }
 
 function renderOffline() {
   els.offlineAlert.hidden = false;
+  renderPipeline(state?.pipeline || { status: 'idle', apiKeyConfigured: false, logs: [] });
   if (state) {
     renderButtons(state);
   } else {
@@ -608,6 +694,135 @@ els.stopBtn.addEventListener('click', () => {
   void act('stop');
 });
 
+for (const input of [els.pipelineLat, els.pipelineLon]) {
+  input.addEventListener('input', () => {
+    if (!els.pipelinePasteNote.hidden) showPasteNote(null, '');
+  });
+}
+
+els.pipelinePasteBtn.addEventListener('click', async () => {
+  if (!online || inFlight.has('pipelinePaste') || state?.pipeline?.running) return;
+  inFlight.add('pipelinePaste');
+  renderPipeline(state?.pipeline || { status: 'idle', apiKeyConfigured: true, logs: [] });
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      showPasteNote(
+        'error',
+        'Браузер не предоставляет доступ к буферу обмена. Скопируйте координаты и вставьте числа в поля вручную.',
+      );
+      return;
+    }
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch (error) {
+      const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
+      showPasteNote(
+        'error',
+        denied
+          ? 'Браузер не разрешил прочитать буфер обмена. Разрешите доступ к буферу для этой страницы и повторите.'
+          : 'Не удалось прочитать буфер обмена. Скопируйте координаты ещё раз и повторите.',
+      );
+      return;
+    }
+    if (state?.pipeline?.running) return;
+    const parsed = parseCoordinateText(text);
+    if (!parsed.ok) {
+      showPasteNote('error', parsed.message);
+      return;
+    }
+    els.pipelineLat.value = parsed.latText;
+    els.pipelineLon.value = parsed.lonText;
+    showPasteNote(
+      'success',
+      `Координаты вставлены из буфера: ${parsed.latText}, ${parsed.lonText}. Проверьте поля и запускайте конвейер.`,
+    );
+  } finally {
+    inFlight.delete('pipelinePaste');
+    renderPipeline(state?.pipeline || { status: 'idle', apiKeyConfigured: true, logs: [] });
+  }
+});
+
+els.pipelineForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!online || inFlight.has('pipeline') || state?.pipeline?.running) return;
+  if (!els.pipelineForm.reportValidity()) return;
+  const payload = {
+    lat: Number(els.pipelineLat.value),
+    lon: Number(els.pipelineLon.value),
+    radius: Number(els.pipelineRadius.value),
+    query: els.pipelineQuery.value.trim() || 'отели',
+    autoStart: true,
+  };
+  const ok = window.confirm(
+    'Запустить yandex_hotels.py, затем сформировать сообщения по messages.toml и сразу включить автоотправку? Текущая очередь будет заменена новой; её сохранённая копия останется в папке data/backups.',
+  );
+  if (!ok) return;
+  pipelineError = null;
+  showPasteNote(null, '');
+  inFlight.add('pipeline');
+  renderPipeline(state?.pipeline || { status: 'idle', apiKeyConfigured: true, logs: [] });
+  if (state) renderButtons(state);
+  try {
+    const response = await fetch('/api/pipeline/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Sender-Request': '1' },
+      body: JSON.stringify(payload),
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (!response.ok || !data?.ok) {
+      pipelineError = data?.error?.message || `Не удалось запустить конвейер (HTTP ${response.status}).`;
+    } else {
+      online = true;
+      if (data.state) render(data.state, state);
+    }
+  } catch {
+    pipelineError = 'Нет связи с локальным сервером. Проверьте, что приложение запущено, и повторите запуск.';
+  } finally {
+    inFlight.delete('pipeline');
+    renderPipeline(state?.pipeline || { status: 'idle', apiKeyConfigured: true, logs: [] });
+    if (state) renderButtons(state);
+  }
+});
+
+els.pipelineCancelBtn.addEventListener('click', async () => {
+  if (!online || inFlight.has('pipelineCancel')) return;
+  inFlight.add('pipelineCancel');
+  pipelineError = null;
+  renderPipeline(state?.pipeline || { status: 'running', apiKeyConfigured: true, logs: [] });
+  if (state) renderButtons(state);
+  try {
+    const response = await fetch('/api/pipeline/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Sender-Request': '1' },
+      body: '{}',
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (!response.ok || !data?.ok) {
+      pipelineError = data?.error?.message || `Не удалось отменить конвейер (HTTP ${response.status}).`;
+    } else if (data.state) {
+      online = true;
+      render(data.state, state);
+    }
+  } catch {
+    pipelineError = 'Нет связи с локальным сервером. Не удалось отправить команду отмены.';
+  } finally {
+    inFlight.delete('pipelineCancel');
+    renderPipeline(state?.pipeline || { status: 'idle', apiKeyConfigured: true, logs: [] });
+    if (state) renderButtons(state);
+  }
+});
+
 const source = new EventSource('/api/events');
 
 source.addEventListener('state', (event) => {
@@ -627,6 +842,7 @@ source.onopen = () => {
   const wasOnline = online;
   online = true;
   els.offlineAlert.hidden = true;
+  if (state) renderPipeline(state.pipeline);
   if (!wasOnline && state) renderButtons(state);
 };
 
